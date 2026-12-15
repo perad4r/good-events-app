@@ -47,6 +47,12 @@ class MessageController extends GetxController {
   final RxBool isLoadingOlderMessages = false.obs;
   final Rx<DateTime> messageTimeNow = DateTime.now().obs;
   Timer? _messageTimeTimer;
+
+  /// Counts requests to show a thread so only the latest one is displayed.
+  int _openRequestId = 0;
+
+  /// True while the chat screen is on the navigator stack.
+  bool _isDetailOpen = false;
   int _messagesPage = 1;
   bool _messagesHasMore = true;
 
@@ -775,10 +781,36 @@ class MessageController extends GetxController {
     );
   }
 
+  /// Opens a thread picked from the list.
+  Future<void> openThreadFromList(MessageListModel thread) =>
+      _presentThread(thread, ++_openRequestId);
+
+  /// Loads [thread] and shows the chat screen for it.
+  ///
+  /// There is only ever one chat screen. When one is already open (for example
+  /// a notification is tapped while chatting) the thread is swapped inside it:
+  /// a second screen would clear the selected thread when it closes and leave
+  /// the first one without a thread, so it could neither send, receive nor go
+  /// back. A newer request makes [request] stale and the older one gives up.
+  Future<void> _presentThread(MessageListModel thread, int request) async {
+    await openThread(thread);
+    if (isClosed || request != _openRequestId) return;
+    if (_isDetailOpen) return;
+
+    _isDetailOpen = true;
+    try {
+      await Get.to<void>(() => MessageDetailScreen(controller: this));
+    } finally {
+      _isDetailOpen = false;
+      closeThread();
+    }
+  }
+
   Future<void> _openThreadWhere(
     bool Function(MessageListModel thread) matches, {
     VoidCallback? onResolved,
   }) async {
+    final int request = ++_openRequestId;
     final MessageListModel? thread;
     try {
       thread = await _findThread(matches);
@@ -792,15 +824,13 @@ class MessageController extends GetxController {
       onResolved?.call();
     }
 
-    if (isClosed) return;
+    if (isClosed || request != _openRequestId) return;
     if (thread == null) {
       AppSnackbar.showError(message: 'thread_not_found'.tr);
       return;
     }
 
-    await openThread(thread);
-    await Get.to<void>(() => MessageDetailScreen(controller: this));
-    closeThread();
+    await _presentThread(thread, request);
   }
 
   /// The loaded list only holds the pages scrolled through so far and may be
