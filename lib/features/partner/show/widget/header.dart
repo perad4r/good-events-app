@@ -9,11 +9,7 @@ class Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.only(
-        top: context.statusBarHeight,
-        left: 16,
-        right: 16,
-      ),
+      padding: EdgeInsets.only(top: context.statusBarHeight),
       decoration: BoxDecoration(color: Colors.white),
       child: Column(
         children: [
@@ -23,17 +19,24 @@ class Header extends StatelessWidget {
             child: Stack(
               alignment: Alignment.centerLeft,
               children: [
-                Text(
-                  'my_shows'.tr,
-                  style: context.typography.xl.copyWith(
-                    fontWeight: FontWeight.bold,
+                Padding(
+                  padding: const EdgeInsets.only(left: 16),
+                  child: Text(
+                    'my_shows'.tr,
+                    style: context.typography.xl.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+          // Four tabs share the width, so the side padding stays small to keep
+          // each label on one line.
           TabBar(
             controller: controller.tabController,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            labelPadding: const EdgeInsets.symmetric(horizontal: 2),
             labelColor: context.primary,
             unselectedLabelColor: Colors.black,
             labelStyle: context.typography.base.copyWith(
@@ -46,6 +49,7 @@ class Header extends StatelessWidget {
             dividerColor: Colors.transparent,
             tabs: [
               Tab(text: 'news'.tr),
+              Tab(text: 'booked_shows'.tr),
               Tab(text: 'upcomings'.tr),
               Tab(text: 'histories'.tr),
             ],

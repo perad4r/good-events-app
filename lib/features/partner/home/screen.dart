@@ -7,9 +7,9 @@ import 'package:sukientotapp/features/components/common/language_switch/language
 import 'package:sukientotapp/features/components/common/notification_button/notification_button.dart';
 import 'package:sukientotapp/features/components/common/partner_chart/income_chart.dart';
 
-import 'widgets/qick_actions_panel.dart';
 import 'widgets/income_panel.dart';
-import 'widgets/bill_count_panel.dart';
+import 'widgets/order_status_panel.dart';
+import 'widgets/support_banner.dart';
 // import 'widgets/new_review_panel.dart';
 
 class HomeScreen extends GetView<PartnerHomeController> {
@@ -167,16 +167,13 @@ class HomeScreen extends GetView<PartnerHomeController> {
                 balance: controller.balance.value,
                 revenue: data.revenue,
               ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.1, end: 0),
-              const SizedBox(height: 14),
-              QickActionsPanel()
+              const SizedBox(height: 20),
+              OrderStatusPanel(controller: controller)
                   .animate(delay: 100.ms)
                   .fadeIn(duration: 400.ms)
                   .slideY(begin: 0.1, end: 0),
               const SizedBox(height: 14),
-              BillCountPanel(
-                    newShows: controller.newBillCount,
-                    waitingConfirmation: controller.waitingBillCount,
-                  )
+              const SupportBanner()
                   .animate(delay: 200.ms)
                   .fadeIn(duration: 400.ms)
                   .slideY(begin: 0.1, end: 0),
@@ -189,20 +186,6 @@ class HomeScreen extends GetView<PartnerHomeController> {
               //     .fadeIn(duration: 400.ms)
               //     .slideY(begin: 0.1, end: 0),
               // const SizedBox(height: 14),
-              IncomeChart(
-                    spots: revenueSpots.isNotEmpty
-                        ? revenueSpots
-                        : [
-                            FlSpot(0, 0),
-                            FlSpot(1, 0),
-                            FlSpot(2, 0),
-                            FlSpot(3, 0),
-                          ],
-                    unit: '₫',
-                  )
-                  .animate(delay: 300.ms)
-                  .fadeIn(duration: 400.ms)
-                  .slideY(begin: 0.1, end: 0),
             ],
           ),
         );

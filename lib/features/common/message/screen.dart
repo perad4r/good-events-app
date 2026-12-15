@@ -4,7 +4,6 @@ import 'package:sukientotapp/core/utils/phone_number_censor.dart';
 import 'controller.dart';
 import 'widget/header.dart';
 import 'widget/cached_message_avatar.dart';
-import 'detail_screen.dart';
 
 class MessageScreen extends StatefulWidget {
   const MessageScreen({super.key});
@@ -123,13 +122,7 @@ class _MessageScreenState extends State<MessageScreen> {
               final bool hasUnread = message.unreadMessages > 0;
 
               return GestureDetector(
-                onTap: () async {
-                  await controller.openThread(message);
-                  await Get.to<void>(
-                    () => MessageDetailScreen(controller: controller),
-                  );
-                  controller.closeThread();
-                },
+                onTap: () => controller.openThreadFromList(message),
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),

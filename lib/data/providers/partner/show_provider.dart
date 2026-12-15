@@ -12,6 +12,8 @@ class ShowProvider {
     required String status,
     String? search,
     String dateFilter = 'all',
+    String updatedAt = 'all',
+    bool? isAccept,
     String sort = 'date_asc',
     int page = 1,
     int perPage = 5,
@@ -22,6 +24,14 @@ class ShowProvider {
       'page': page,
       'per_page': perPage,
     };
+
+    // Only sent when set: the server treats a missing value as "no filter".
+    if (updatedAt != 'all') {
+      queryParams['updated_at'] = updatedAt;
+    }
+    if (isAccept != null) {
+      queryParams['is_accept'] = isAccept;
+    }
 
     if (search != null && search.isNotEmpty) {
       queryParams['search'] = search;
@@ -42,6 +52,23 @@ class ShowProvider {
     } else {
       throw Exception('Failed to load bills for status: $status');
     }
+  }
+
+  Future<String?> getBillCode(int billId) async {
+    final response = await _apiService.dio.get(
+      AppUrl.partnerBillDetail(billId),
+    );
+    final body = response.data;
+    final bill = body is Map ? body['bill'] : null;
+    return bill is Map ? bill['code']?.toString() : null;
+  }
+
+  /// Marks that the partner has read and accepted the bill the client booked.
+  Future<bool> acceptOrder(int billId) async {
+    final response = await _apiService.dio.post(
+      AppUrl.partnerBillAcceptOrder(billId),
+    );
+    return response.statusCode == 200;
   }
 
   Future<bool> markInJob(int billId, XFile image) async {

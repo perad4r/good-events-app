@@ -37,6 +37,9 @@ class MessageController extends GetxController {
   final RxString searchQuery = ''.obs;
   int _currentPage = 1;
 
+  /// Bill whose thread is being looked up for a chat button.
+  final RxnInt resolvingBillId = RxnInt();
+
   // ─── Message Detail State ───────────────────────────────────────────────────
   final RxList<MessageModel> messagesDetail = <MessageModel>[].obs;
   final Rx<MessageListModel?> selectedThread = Rx<MessageListModel?>(null);
@@ -44,6 +47,12 @@ class MessageController extends GetxController {
   final RxBool isLoadingOlderMessages = false.obs;
   final Rx<DateTime> messageTimeNow = DateTime.now().obs;
   Timer? _messageTimeTimer;
+
+  /// Counts requests to show a thread so only the latest one is displayed.
+  int _openRequestId = 0;
+
+  /// True while the chat screen is on the navigator stack.
+  bool _isDetailOpen = false;
   int _messagesPage = 1;
   bool _messagesHasMore = true;
 
@@ -553,14 +562,7 @@ class MessageController extends GetxController {
         search: searchQuery.value.isEmpty ? null : searchQuery.value,
       );
 
-      final threads = (response['threads'] as List<dynamic>? ?? [])
-          .map((e) => MessageListModel.fromJson(e as Map<String, dynamic>))
-          .map(
-            (thread) => _invitedMembershipThreadIds.contains(thread.id)
-                ? thread.copyWith(canLeave: true)
-                : thread,
-          )
-          .toList();
+      final threads = _parseThreads(response);
       final serverLeaveableThreadIds = threads
           .where((thread) => thread.canLeave)
           .map((thread) => thread.id);
@@ -592,6 +594,16 @@ class MessageController extends GetxController {
       isLoadingMore.value = false;
     }
   }
+
+  List<MessageListModel> _parseThreads(Map<String, dynamic> response) =>
+      (response['threads'] as List<dynamic>? ?? [])
+          .map((e) => MessageListModel.fromJson(e as Map<String, dynamic>))
+          .map(
+            (thread) => _invitedMembershipThreadIds.contains(thread.id)
+                ? thread.copyWith(canLeave: true)
+                : thread,
+          )
+          .toList();
 
   Future<void> loadMore() async {
     if (!hasMore.value || isLoadingMore.value) return;
@@ -756,44 +768,97 @@ class MessageController extends GetxController {
   }
 
   /// Opens a thread by its ID — used when tapping a NEW_MESSAGE notification.
-  Future<void> openThreadById(String threadId) async {
-    MessageListModel? thread = filteredMessages.firstWhereOrNull(
-      (t) => t.id == threadId,
+  Future<void> openThreadById(String threadId) =>
+      _openThreadWhere((t) => t.id == threadId);
+
+  Future<void> openThreadByBill(int billId) async {
+    if (resolvingBillId.value != null) return;
+    resolvingBillId.value = billId;
+    await _openThreadWhere(
+      (t) => t.bill.id == billId,
+      onResolved: () => resolvingBillId.value = null,
     );
-
-    if (thread == null) {
-      await refreshThreads();
-      thread = filteredMessages.firstWhereOrNull((t) => t.id == threadId);
-    }
-
-    if (thread == null) {
-      AppSnackbar.showError(message: 'thread_not_found'.tr);
-      return;
-    }
-
-    await openThread(thread);
-    await Get.to<void>(() => MessageDetailScreen(controller: this));
-    closeThread();
   }
 
-  Future<void> openThreadFromMyShow(int showid) async {
-    MessageListModel? thread = filteredMessages.firstWhereOrNull(
-      (t) => t.bill.id == showid,
-    );
+  /// Opens a thread picked from the list.
+  Future<void> openThreadFromList(MessageListModel thread) =>
+      _presentThread(thread, ++_openRequestId);
 
-    if (thread == null) {
-      await refreshThreads();
-      thread = filteredMessages.firstWhereOrNull((t) => t.bill.id == showid);
+  /// Loads [thread] and shows the chat screen for it.
+  ///
+  /// There is only ever one chat screen. When one is already open (for example
+  /// a notification is tapped while chatting) the thread is swapped inside it:
+  /// a second screen would clear the selected thread when it closes and leave
+  /// the first one without a thread, so it could neither send, receive nor go
+  /// back. A newer request makes [request] stale and the older one gives up.
+  Future<void> _presentThread(MessageListModel thread, int request) async {
+    await openThread(thread);
+    if (isClosed || request != _openRequestId) return;
+    if (_isDetailOpen) return;
+
+    _isDetailOpen = true;
+    try {
+      await Get.to<void>(() => MessageDetailScreen(controller: this));
+    } finally {
+      _isDetailOpen = false;
+      closeThread();
+    }
+  }
+
+  Future<void> _openThreadWhere(
+    bool Function(MessageListModel thread) matches, {
+    VoidCallback? onResolved,
+  }) async {
+    final int request = ++_openRequestId;
+    final MessageListModel? thread;
+    try {
+      thread = await _findThread(matches);
+    } catch (e) {
+      logger.e('[MessageController] [openThread] Lookup failed: $e');
+      AppSnackbar.showError(
+        message: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return;
+    } finally {
+      onResolved?.call();
     }
 
+    if (isClosed || request != _openRequestId) return;
     if (thread == null) {
       AppSnackbar.showError(message: 'thread_not_found'.tr);
       return;
     }
 
-    await openThread(thread);
-    await Get.to<void>(() => MessageDetailScreen(controller: this));
-    closeThread();
+    await _presentThread(thread, request);
+  }
+
+  /// The loaded list only holds the pages scrolled through so far and may be
+  /// narrowed by a search, so older pages are checked before giving up.
+  Future<MessageListModel?> _findThread(
+    bool Function(MessageListModel thread) matches,
+  ) async {
+    MessageListModel? thread = filteredMessages.firstWhereOrNull(matches);
+    if (thread != null) return thread;
+
+    await refreshThreads();
+    thread = filteredMessages.firstWhereOrNull(matches);
+    if (thread != null) return thread;
+
+    final side =
+        StorageService.readData(key: LocalStorageKeys.currentUIView) as String?;
+    var page = 1;
+    var hasNextPage = true;
+    while (hasNextPage && !isClosed) {
+      // Fetched without touching the list shown in the message tab.
+      final response = await _repository.getThreads(page: page, side: side);
+      final threads = _parseThreads(response);
+      thread = threads.firstWhereOrNull(matches);
+      if (thread != null) return thread;
+      hasNextPage =
+          threads.isNotEmpty && (response['has_more'] as bool? ?? false);
+      page++;
+    }
+    return null;
   }
 
   Future<void> _subscribeToThread(String threadId) async {

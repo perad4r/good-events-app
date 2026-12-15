@@ -17,6 +17,10 @@ class NotificationModel {
   bool get isChatInvitation =>
       type == 'chat_invitation' && threadId != null && invitationId != null;
 
+  /// Bill code (e.g. PB202612121234) named in the text, when there is one.
+  String? get billCode =>
+      RegExp(r'\bPB\d+\b').firstMatch('$title $message')?.group(0);
+
   NotificationModel({
     required this.id,
     required this.title,

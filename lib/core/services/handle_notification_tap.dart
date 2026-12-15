@@ -63,7 +63,11 @@ class HandleNotificationTap {
 
   void handleBillConfirmedCode(Map<String, dynamic> data) {
     logger.i('[HandleNotificationTap] Handling tap for bill confirmed');
-    _openPartnerShowScreen(showTabIndex: 1);
+    // The client booked the partner, who now has to confirm the show.
+    _openPartnerShowScreen(
+      showTabIndex: ShowController.bookedTab,
+      billId: int.tryParse(data['bill_id']?.toString() ?? ''),
+    );
   }
 
   void handleBillReceivedCode(Map<String, dynamic> data) {
@@ -183,14 +187,16 @@ class HandleNotificationTap {
     }
   }
 
-  void _openPartnerShowScreen({required int showTabIndex}) {
+  void _openPartnerShowScreen({required int showTabIndex, int? billId}) {
     const partnerShowBottomTabIndex = 1;
     final arguments = {
       'initialIndex': partnerShowBottomTabIndex,
       'initialShowTabIndex': showTabIndex,
+      'showBillId': billId,
     };
+    final hasNavigation = Get.isRegistered<PartnerBottomNavigationController>();
 
-    if (Get.isRegistered<PartnerBottomNavigationController>()) {
+    if (hasNavigation) {
       if (Get.currentRoute != Routes.partnerHome) {
         Get.until((route) => route.settings.name == Routes.partnerHome);
       }
@@ -203,17 +209,27 @@ class HandleNotificationTap {
       Get.offAllNamed(Routes.partnerHome, arguments: arguments);
     }
 
+    // A freshly built navigation focuses the bill itself from the arguments.
+    if (!hasNavigation && billId != null) return;
+
     if (Get.isRegistered<ShowController>()) {
-      Get.find<ShowController>().refreshUpcomingBills();
+      final showController = Get.find<ShowController>();
+      if (billId != null) {
+        showController.focusBill(billId: billId);
+      } else {
+        showController.refreshTab(showTabIndex);
+      }
     } else {
       logger.w(
-        '[HandleNotificationTap] ShowController not registered, cannot refresh upcoming bills',
+        '[HandleNotificationTap] ShowController not registered, cannot refresh bills',
       );
     }
   }
 
   static void openPartnerActiveBills() {
-    HandleNotificationTap()._openPartnerShowScreen(showTabIndex: 1);
+    HandleNotificationTap()._openPartnerShowScreen(
+      showTabIndex: ShowController.upcomingTab,
+    );
   }
 
   void _openClientOrdersScreen() {

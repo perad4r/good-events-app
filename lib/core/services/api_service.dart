@@ -21,6 +21,10 @@ class ApiService {
   static final String baseUrl = EnvConfig.apiBaseUrl;
 
   FutureOr<bool> _shouldRetry(DioException error, int attempt) {
+    // Only reads are safe to repeat. The server may have handled a write even
+    // though the app saw it fail, so sending it again can duplicate an order.
+    if (error.requestOptions.method.toUpperCase() != 'GET') return false;
+
     final data = error.response?.data;
     final code = data is Map ? data['code'] : null;
     final isOtpLimitError =

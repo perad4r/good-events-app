@@ -116,6 +116,13 @@ class Pages {
     ),
 
     GetPage(
+      name: Routes.support,
+      page: () => const SupportScreen(),
+      transition: Transition.rightToLeft,
+      transitionDuration: const Duration(milliseconds: 300),
+    ),
+
+    GetPage(
       name: Routes.partnerShowCalendar,
       page: () => const ShowCalendarScreen(),
       binding: ShowCalendarBinding(),

@@ -51,9 +51,7 @@ class HistoryWidget extends GetView<ShowController> {
             if (controller.isHistoryLoading.value) {
               return const Center(child: CircularProgressIndicator());
             }
-            final bills = controller.isFilterActive
-                ? controller.filteredHistoryBills
-                : controller.historyBills;
+            final bills = controller.historyBills;
             if (bills.isEmpty) {
               return Center(
                 child: Column(
@@ -94,8 +92,7 @@ class HistoryWidget extends GetView<ShowController> {
                 ),
               );
             }
-            final showLoadMore = !controller.isFilterActive &&
-                controller.isHistoryLoadMore.value;
+            final showLoadMore = controller.isHistoryLoadMore.value;
             return ListView.builder(
               controller: controller.historyScrollController,
               padding: const EdgeInsets.only(top: 60, bottom: 100),
@@ -172,9 +169,7 @@ class HistoryWidget extends GetView<ShowController> {
                           ),
                         ),
                         child: Text(
-                          controller.isFilterActive
-                              ? '${controller.filteredHistoryBills.length}'
-                              : '${controller.historyBills.length}',
+                          '${controller.historyBills.length}',
                           style: context.typography.xs.copyWith(
                             fontWeight: FontWeight.w700,
                             color: context.fTheme.colors.mutedForeground,
@@ -224,13 +219,16 @@ class HistoryWidget extends GetView<ShowController> {
                           FilterSheetWidget(
                             initialSearch: controller.filterSearch.value,
                             initialDate: controller.filterDate.value,
+                            initialUpdatedAt: controller.filterUpdatedAt.value,
                             initialSort: controller.filterSort.value,
                             onApply: (
                               {required search,
                               required dateFilter,
+                              required updatedAt,
                               required sort}) => controller.applyFilter(
                               search: search,
                               dateFilter: dateFilter,
+                              updatedAt: updatedAt,
                               sort: sort,
                             ),
                             onClear: controller.clearFilter,
