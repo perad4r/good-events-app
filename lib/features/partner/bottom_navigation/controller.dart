@@ -1,5 +1,6 @@
 import 'package:pusher_channels_flutter/pusher_channels_flutter.dart';
 import 'package:sukientotapp/core/utils/import/global.dart';
+import 'package:sukientotapp/features/partner/home/controller.dart';
 import 'package:sukientotapp/features/partner/show/controller.dart';
 import 'package:sukientotapp/features/partner/new_show/controller.dart';
 import 'package:sukientotapp/features/common/message/controller.dart';
@@ -72,6 +73,11 @@ class PartnerBottomNavigationController extends GetxController {
   void setIndex(int index, {int? setTab, int? billCount}) {
     isReverse.value = index < currentIndex.value;
     currentIndex.value = index;
+
+    // The home counts follow what the user did in the other tabs.
+    if (index == 0 && Get.isRegistered<PartnerHomeController>()) {
+      Get.find<PartnerHomeController>().refreshShowCounts();
+    }
 
     if (index == 1 && setTab != null) {
       if (Get.isRegistered<ShowController>()) {

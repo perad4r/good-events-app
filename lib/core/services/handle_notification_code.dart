@@ -83,7 +83,9 @@ class NotificationHandler {
     }
 
     if (Get.isRegistered<PartnerHomeController>()) {
-      Get.find<PartnerHomeController>().updateShowDataOnConfirmedByClient();
+      Get.find<PartnerHomeController>()
+        ..updateShowDataOnConfirmedByClient()
+        ..refreshShowCounts();
     } else {
       logger.w(
         '[NotificationHandler] PartnerHomeController not registered, cannot update bills',
@@ -139,6 +141,9 @@ class NotificationHandler {
     if (Get.isRegistered<ShowController>()) {
       Get.find<ShowController>().refreshBookedBills();
       Get.find<ShowController>().refreshUpcomingBills();
+    }
+    if (Get.isRegistered<PartnerHomeController>()) {
+      Get.find<PartnerHomeController>().refreshShowCounts();
     }
     if (Get.isRegistered<ClientOrderController>()) {
       Get.find<ClientOrderController>().fetchEventOrders();

@@ -1,6 +1,7 @@
 import 'package:sukientotapp/core/services/call_coordinator.dart';
 import 'package:sukientotapp/core/utils/import/global.dart';
 import 'package:sukientotapp/domain/repositories/partner/dashboard_repository.dart';
+import 'package:sukientotapp/domain/repositories/partner/show_repository.dart';
 import 'package:sukientotapp/data/models/partner/dashboard_model.dart';
 import 'package:sukientotapp/features/components/calendar_permission_dialog.dart';
 
@@ -8,8 +9,9 @@ import 'widgets/app_notification_card.dart';
 
 class PartnerHomeController extends GetxController {
   final DashboardRepository _dashboardRepository;
+  final ShowRepository _showRepository;
 
-  PartnerHomeController(this._dashboardRepository);
+  PartnerHomeController(this._dashboardRepository, this._showRepository);
 
   RxString name =
       (StorageService.readMapData(key: LocalStorageKeys.user, mapKey: 'name') ??
@@ -45,6 +47,17 @@ class PartnerHomeController extends GetxController {
   RxString newBillCount = "0".obs;
   RxString waitingBillCount = "0".obs;
 
+  /// Confirmed by the client, not yet accepted by the partner.
+  final RxString bookedBillCount = "0".obs;
+
+  /// Confirmed by the client and accepted by the partner.
+  final RxString upcomingBillCount = "0".obs;
+
+  /// Every confirmed bill, which is what the calendar lists.
+  final RxString calendarBillCount = "0".obs;
+
+  int _showCountGeneration = 0;
+
   RxBool hasNotification = false.obs;
 
   RxBool isLoading = true.obs;
@@ -54,6 +67,7 @@ class PartnerHomeController extends GetxController {
   @override
   void onInit() async {
     super.onInit();
+    refreshShowCounts();
     await fetchDashboardData();
 
     newBillCount = RxString(
@@ -94,6 +108,37 @@ class PartnerHomeController extends GetxController {
         mapKey: 'avatar_url',
         value: newAvatar,
       );
+    }
+  }
+
+  /// Loads the booked and upcoming totals shown on the home screen.
+  ///
+  /// The server only reports the new and waiting counts with the dashboard, so
+  /// these come from the bill lists: one row per page is enough to read `total`.
+  Future<void> refreshShowCounts() async {
+    final generation = ++_showCountGeneration;
+    try {
+      final results = await Future.wait([
+        _showRepository.getBills(
+          status: 'confirmed',
+          isAccept: false,
+          perPage: 1,
+        ),
+        _showRepository.getBills(
+          status: 'confirmed',
+          isAccept: true,
+          perPage: 1,
+        ),
+      ]);
+      if (generation != _showCountGeneration) return;
+
+      final booked = results[0].meta.total;
+      final upcoming = results[1].meta.total;
+      bookedBillCount.value = booked.toString();
+      upcomingBillCount.value = upcoming.toString();
+      calendarBillCount.value = (booked + upcoming).toString();
+    } catch (e) {
+      logger.w('[PartnerHomeController] [refreshShowCounts] error: $e');
     }
   }
 
