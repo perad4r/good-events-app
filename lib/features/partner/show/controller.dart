@@ -26,11 +26,16 @@ class ShowController extends GetxController
   // ─── Filter State ────────────────────────────────────────────────────────────
   final filterSearch = ''.obs;
   final filterDate = 'all'.obs;
+
+  /// Recent activity window on the bill's `updated_at` (all, today,
+  /// last_24_hours, last_3_days, last_7_days or last_30_days).
+  final filterUpdatedAt = 'all'.obs;
   final filterSort = 'date_asc'.obs;
 
   bool get isFilterActive =>
       filterSearch.value.isNotEmpty ||
       filterDate.value != 'all' ||
+      filterUpdatedAt.value != 'all' ||
       filterSort.value != 'date_asc';
 
   // Tab positions. Other screens and notification taps refer to them.
@@ -39,11 +44,6 @@ class ShowController extends GetxController
   static const int upcomingTab = 2;
   static const int historyTab = 3;
   static const int tabCount = 4;
-
-  /// The server returns accepted and not yet accepted bills in one list, so the
-  /// booked and upcoming tabs read it in large pages and split it themselves.
-  static const int _confirmedPerPage = 50;
-  static const int _minTabItems = 5;
 
   late TabController tabController;
   final _tabInitialized = List<bool>.filled(tabCount, false);
@@ -137,10 +137,12 @@ class ShowController extends GetxController
   Future<void> applyFilter({
     required String search,
     required String dateFilter,
+    required String updatedAt,
     required String sort,
   }) async {
     filterSearch.value = search;
     filterDate.value = dateFilter;
+    filterUpdatedAt.value = updatedAt;
     filterSort.value = sort;
     await _reloadLoadedTabs();
   }
@@ -149,6 +151,7 @@ class ShowController extends GetxController
     if (!isFilterActive) return;
     filterSearch.value = '';
     filterDate.value = 'all';
+    filterUpdatedAt.value = 'all';
     filterSort.value = 'date_asc';
     await _reloadLoadedTabs();
   }
@@ -174,7 +177,12 @@ class ShowController extends GetxController
       return;
     }
 
-    await applyFilter(search: code, dateFilter: 'all', sort: filterSort.value);
+    await applyFilter(
+      search: code,
+      dateFilter: 'all',
+      updatedAt: 'all',
+      sort: filterSort.value,
+    );
 
     // The bill sits in the first of these tabs that lists it: waiting for the
     // partner to accept, accepted and upcoming, or already finished.
@@ -199,11 +207,20 @@ class ShowController extends GetxController
   }
 
   /// Filtering runs on the server so that matches on unloaded pages are included.
-  Future<ShowBillsResponse> _getBills(String status, int page) {
+  ///
+  /// [isAccept] splits confirmed bills into the booked (false) and upcoming
+  /// (true) tabs.
+  Future<ShowBillsResponse> _getBills(
+    String status,
+    int page, {
+    bool? isAccept,
+  }) {
     return _repository.getBills(
       status: status,
       search: filterSearch.value,
       dateFilter: filterDate.value,
+      updatedAt: filterUpdatedAt.value,
+      isAccept: isAccept,
       sort: filterSort.value,
       page: page,
     );
@@ -273,6 +290,7 @@ class ShowController extends GetxController
       // A search or date filter narrows the total, so it is not the waiting count.
       if (filterSearch.value.isEmpty &&
           filterDate.value == 'all' &&
+          filterUpdatedAt.value == 'all' &&
           Get.isRegistered<PartnerHomeController>()) {
         Get.find<PartnerHomeController>().syncWaitingBillCount(
           response.meta.total,
@@ -316,35 +334,6 @@ class ShowController extends GetxController
     }
   }
 
-  // ─── Confirmed bills (booked + upcoming tabs) ────────────────────────────────
-
-  /// Reads confirmed bills from [fromPage] on and keeps those whose acceptance
-  /// matches [accepted]. It reads on until enough turn up for the list to scroll
-  /// or the pages run out, since a page may hold none of them.
-  Future<({List<ShowBill> bills, int page, int lastPage})> _getConfirmedBills({
-    required bool accepted,
-    required int fromPage,
-  }) async {
-    final bills = <ShowBill>[];
-    var page = fromPage;
-    var lastPage = fromPage;
-    while (true) {
-      final response = await _repository.getBills(
-        status: 'confirmed',
-        search: filterSearch.value,
-        dateFilter: filterDate.value,
-        sort: filterSort.value,
-        page: page,
-        perPage: _confirmedPerPage,
-      );
-      lastPage = response.meta.lastPage;
-      bills.addAll(response.bills.where((bill) => bill.isAccept == accepted));
-      if (bills.length >= _minTabItems || page >= lastPage) break;
-      page++;
-    }
-    return (bills: bills, page: page, lastPage: lastPage);
-  }
-
   // ─── Booked Tab ──────────────────────────────────────────────────────────────
 
   Future<void> _fetchBookedBills() async {
@@ -356,11 +345,14 @@ class ShowController extends GetxController
     isBookedLoading.value = true;
 
     try {
-      final result = await _getConfirmedBills(accepted: false, fromPage: 1);
+      final response = await _getBills(
+        'confirmed',
+        _bookedPage,
+        isAccept: false,
+      );
       if (generation != _bookedGeneration) return;
-      _bookedPage = result.page;
-      _bookedLastPage = result.lastPage;
-      bookedBills.addAll(result.bills);
+      _bookedLastPage = response.meta.lastPage;
+      bookedBills.addAll(response.bills);
     } catch (e) {
       if (generation != _bookedGeneration) return;
       Get.snackbar('error'.tr, 'load_data_failed'.tr);
@@ -382,17 +374,18 @@ class ShowController extends GetxController
   Future<void> loadMoreBooked() async {
     final generation = _bookedGeneration;
     isBookedLoadMore.value = true;
+    _bookedPage++;
     try {
-      final result = await _getConfirmedBills(
-        accepted: false,
-        fromPage: _bookedPage + 1,
+      final response = await _getBills(
+        'confirmed',
+        _bookedPage,
+        isAccept: false,
       );
       if (generation != _bookedGeneration) return;
-      _bookedPage = result.page;
-      _bookedLastPage = result.lastPage;
-      bookedBills.addAll(result.bills);
+      _bookedLastPage = response.meta.lastPage;
+      bookedBills.addAll(response.bills);
     } catch (e) {
-      logger.e('Failed to load more booked bills: $e');
+      if (generation == _bookedGeneration) _bookedPage--;
     } finally {
       if (generation == _bookedGeneration) isBookedLoadMore.value = false;
     }
@@ -435,11 +428,14 @@ class ShowController extends GetxController
     isUpcomingLoading.value = true;
 
     try {
-      final result = await _getConfirmedBills(accepted: true, fromPage: 1);
+      final response = await _getBills(
+        'confirmed',
+        _upcomingPage,
+        isAccept: true,
+      );
       if (generation != _upcomingGeneration) return;
-      _upcomingPage = result.page;
-      _upcomingLastPage = result.lastPage;
-      upcomingBills.addAll(result.bills);
+      _upcomingLastPage = response.meta.lastPage;
+      upcomingBills.addAll(response.bills);
     } catch (e) {
       if (generation != _upcomingGeneration) return;
       Get.snackbar('error'.tr, 'load_data_failed'.tr);
@@ -461,17 +457,18 @@ class ShowController extends GetxController
   Future<void> loadMoreUpcoming() async {
     final generation = _upcomingGeneration;
     isUpcomingLoadMore.value = true;
+    _upcomingPage++;
     try {
-      final result = await _getConfirmedBills(
-        accepted: true,
-        fromPage: _upcomingPage + 1,
+      final response = await _getBills(
+        'confirmed',
+        _upcomingPage,
+        isAccept: true,
       );
       if (generation != _upcomingGeneration) return;
-      _upcomingPage = result.page;
-      _upcomingLastPage = result.lastPage;
-      upcomingBills.addAll(result.bills);
+      _upcomingLastPage = response.meta.lastPage;
+      upcomingBills.addAll(response.bills);
     } catch (e) {
-      logger.e('Failed to load more upcoming bills: $e');
+      if (generation == _upcomingGeneration) _upcomingPage--;
     } finally {
       if (generation == _upcomingGeneration) isUpcomingLoadMore.value = false;
     }

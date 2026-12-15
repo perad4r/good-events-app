@@ -9,14 +9,20 @@ class FilterSheetWidget extends StatefulWidget {
     required this.initialSort,
     required this.onApply,
     required this.onClear,
+    this.initialUpdatedAt,
   });
 
   final String initialSearch;
   final String initialDate;
+
+  /// Current recent-activity window. Null hides that filter, for lists whose
+  /// endpoint cannot filter on it (the realtime new-show list).
+  final String? initialUpdatedAt;
   final String initialSort;
   final void Function({
     required String search,
     required String dateFilter,
+    required String updatedAt,
     required String sort,
   }) onApply;
   final VoidCallback onClear;
@@ -27,16 +33,38 @@ class FilterSheetWidget extends StatefulWidget {
 
 class _FilterSheetWidgetState extends State<FilterSheetWidget> {
   late String _dateFilter;
+  late String _updatedAt;
   late String _sort;
   late TextEditingController _searchCtrl;
 
   static const _dateOptions = ['all', 'today', 'this_week', 'this_month'];
-  static const _sortOptions = ['date_asc', 'date_desc', 'price_asc', 'price_desc'];
+  static const _updatedAtOptions = [
+    'all',
+    'today',
+    'last_24_hours',
+    'last_3_days',
+    'last_7_days',
+    'last_30_days',
+  ];
+  static const _sortOptions = [
+    'date_asc',
+    'date_desc',
+    'price_asc',
+    'price_desc',
+    'newest',
+  ];
+
+  bool get _hasRecentActivity => widget.initialUpdatedAt != null;
+
+  /// `sort_newest` is already taken by another screen's "by order date".
+  static String _sortLabelKey(String sort) =>
+      sort == 'newest' ? 'sort_recent_activity' : 'sort_$sort';
 
   @override
   void initState() {
     super.initState();
     _dateFilter = widget.initialDate;
+    _updatedAt = widget.initialUpdatedAt ?? 'all';
     _sort = widget.initialSort;
     _searchCtrl = TextEditingController(text: widget.initialSearch);
   }
@@ -182,16 +210,44 @@ class _FilterSheetWidgetState extends State<FilterSheetWidget> {
 
                   const SizedBox(height: 20),
 
+                  // Recent activity (bill updated_at)
+                  if (_hasRecentActivity) ...[
+                    _SectionLabel(label: 'updated_filter_label'.tr),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _updatedAtOptions.map((val) {
+                        final isSelected = _updatedAt == val;
+                        return _FilterChip(
+                          label: 'updated_$val'.tr,
+                          isSelected: isSelected,
+                          onTap: () => setState(() {
+                            _updatedAt = val;
+                            // Recent activity reads best newest first.
+                            if (val != 'all' && _sort == 'date_asc') {
+                              _sort = 'newest';
+                            }
+                          }),
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: 20),
+                  ],
+
                   // Sort
                   _SectionLabel(label: 'sort_label'.tr),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: _sortOptions.map((val) {
+                    children: _sortOptions
+                        .where((val) => _hasRecentActivity || val != 'newest')
+                        .map((val) {
                       final isSelected = _sort == val;
                       return _FilterChip(
-                        label: 'sort_$val'.tr,
+                        label: _sortLabelKey(val).tr,
                         isSelected: isSelected,
                         onTap: () => setState(() => _sort = val),
                       );
@@ -248,6 +304,7 @@ class _FilterSheetWidgetState extends State<FilterSheetWidget> {
                       widget.onApply(
                         search: _searchCtrl.text.trim(),
                         dateFilter: _dateFilter,
+                        updatedAt: _updatedAt,
                         sort: _sort,
                       );
                       Get.back();

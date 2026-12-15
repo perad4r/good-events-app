@@ -12,6 +12,8 @@ class ShowProvider {
     required String status,
     String? search,
     String dateFilter = 'all',
+    String updatedAt = 'all',
+    bool? isAccept,
     String sort = 'date_asc',
     int page = 1,
     int perPage = 5,
@@ -22,6 +24,14 @@ class ShowProvider {
       'page': page,
       'per_page': perPage,
     };
+
+    // Only sent when set: the server treats a missing value as "no filter".
+    if (updatedAt != 'all') {
+      queryParams['updated_at'] = updatedAt;
+    }
+    if (isAccept != null) {
+      queryParams['is_accept'] = isAccept;
+    }
 
     if (search != null && search.isNotEmpty) {
       queryParams['search'] = search;

@@ -7,6 +7,8 @@ abstract class ShowRepository {
     required String status,
     String? search,
     String dateFilter = 'all',
+    String updatedAt = 'all',
+    bool? isAccept,
     String sort = 'date_asc',
     int page = 1,
     int perPage = 5,

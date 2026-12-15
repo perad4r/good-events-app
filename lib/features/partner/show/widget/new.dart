@@ -223,13 +223,16 @@ class NewWidget extends GetView<ShowController> {
                           FilterSheetWidget(
                             initialSearch: controller.filterSearch.value,
                             initialDate: controller.filterDate.value,
+                            initialUpdatedAt: controller.filterUpdatedAt.value,
                             initialSort: controller.filterSort.value,
                             onApply: (
                               {required search,
                               required dateFilter,
+                              required updatedAt,
                               required sort}) => controller.applyFilter(
                               search: search,
                               dateFilter: dateFilter,
+                              updatedAt: updatedAt,
                               sort: sort,
                             ),
                             onClear: controller.clearFilter,
