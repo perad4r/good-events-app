@@ -154,7 +154,7 @@ class PartnerBottomNavigationController extends GetxController {
     if (initialIndex == 1 &&
         initialShowTabIndex != null &&
         initialShowTabIndex >= 0 &&
-        initialShowTabIndex <= 2) {
+        initialShowTabIndex < ShowController.tabCount) {
       Future.microtask(() {
         if (Get.isRegistered<ShowController>()) {
           final showController = Get.find<ShowController>();

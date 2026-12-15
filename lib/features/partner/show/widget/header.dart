@@ -46,6 +46,7 @@ class Header extends StatelessWidget {
             dividerColor: Colors.transparent,
             tabs: [
               Tab(text: 'news'.tr),
+              Tab(text: 'booked_shows'.tr),
               Tab(text: 'upcomings'.tr),
               Tab(text: 'histories'.tr),
             ],

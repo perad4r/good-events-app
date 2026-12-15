@@ -573,8 +573,13 @@ class AppTranslations extends Translations {
       'my_shows': 'Show của tôi',
 
       'news': 'Mới',
+      'booked_shows': 'Đã chốt',
       'upcomings': 'Sắp tới',
       'histories': 'Lịch sử',
+      'accept_show': 'Đã đọc, xác nhận show',
+      'accept_show_success': 'Đã xác nhận show, đơn chuyển sang Sắp tới.',
+      'accept_show_failed': 'Không thể xác nhận show. Vui lòng thử lại.',
+      'no_booked_shows': 'Chưa có show nào chờ bạn xác nhận',
 
       'detail_info': 'Chi tiết',
       'view_review': 'Xem đánh giá',
@@ -1586,8 +1591,13 @@ class AppTranslations extends Translations {
       'my_shows': 'My Shows',
 
       'news': 'News',
+      'booked_shows': 'Booked',
       'upcomings': 'Upcomings',
       'histories': 'Histories',
+      'accept_show': 'Read, confirm show',
+      'accept_show_success': 'Show confirmed and moved to Upcomings.',
+      'accept_show_failed': 'Unable to confirm the show. Please try again.',
+      'no_booked_shows': 'No shows are waiting for your confirmation',
 
       'detail_info': 'Detail',
       'view_review': 'View review',

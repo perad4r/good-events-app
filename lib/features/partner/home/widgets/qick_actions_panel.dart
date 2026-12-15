@@ -1,5 +1,6 @@
 import 'package:sukientotapp/core/utils/import/global.dart';
 import 'package:sukientotapp/features/partner/bottom_navigation/controller.dart';
+import 'package:sukientotapp/features/partner/show/controller.dart';
 
 class QickActionsPanel extends StatelessWidget {
   QickActionsPanel({super.key});
@@ -49,7 +50,7 @@ class QickActionsPanel extends StatelessWidget {
                 _navController.setIndex(1, setTab: 0);
               }, const Color(0xFFF59E0B)),
               _buildButtonItem(context, FIcons.calendarCheck2, 'confirmed', () {
-                _navController.setIndex(1, setTab: 1);
+                _navController.setIndex(1, setTab: ShowController.upcomingTab);
               }, const Color(0xFF8B5CF6)),
               _buildButtonItem(context, FIcons.calendars, 'calendar', () {
                 Get.toNamed(Routes.partnerShowCalendar);

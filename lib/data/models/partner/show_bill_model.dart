@@ -24,6 +24,10 @@ class ShowBill {
   final bool? isReviewed;
   final bool isOverdue;
 
+  /// Whether the partner has acknowledged that the client booked them. A bill
+  /// that is confirmed but not yet accepted waits in the "booked" tab.
+  final bool isAccept;
+
   const ShowBill({
     required this.id,
     required this.code,
@@ -46,9 +50,15 @@ class ShowBill {
 
     this.isReviewed,
     this.isOverdue = false,
+    this.isAccept = true,
   });
 
-  ShowBill copyWith({String? status, bool? isReviewed, bool? isOverdue}) {
+  ShowBill copyWith({
+    String? status,
+    bool? isReviewed,
+    bool? isOverdue,
+    bool? isAccept,
+  }) {
     return ShowBill(
       id: id,
       code: code,
@@ -69,6 +79,7 @@ class ShowBill {
       requiresInvoice: requiresInvoice,
       isReviewed: isReviewed ?? this.isReviewed,
       isOverdue: isOverdue ?? this.isOverdue,
+      isAccept: isAccept ?? this.isAccept,
     );
   }
 
@@ -95,6 +106,12 @@ class ShowBill {
           map['requires_invoice'] == 1,
       isReviewed: map['review_exists'] == true,
       isOverdue: map['is_overdue'] == true,
+      // A server that predates the field treats every bill as accepted, so
+      // nothing lands in the "booked" tab by mistake.
+      isAccept:
+          !map.containsKey('is_accept') ||
+          map['is_accept'] == true ||
+          map['is_accept'] == 1,
     );
   }
 

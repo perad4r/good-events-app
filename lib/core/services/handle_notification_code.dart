@@ -74,7 +74,7 @@ class NotificationHandler {
     SystemCalendarService.syncNotificationData(data);
 
     if (Get.isRegistered<ShowController>()) {
-      Get.find<ShowController>().refreshUpcomingBills();
+      Get.find<ShowController>().refreshBookedBills();
       Get.find<ShowController>().refreshNewBills();
     } else {
       logger.w(
@@ -137,6 +137,7 @@ class NotificationHandler {
       controller.refreshThreads();
     }
     if (Get.isRegistered<ShowController>()) {
+      Get.find<ShowController>().refreshBookedBills();
       Get.find<ShowController>().refreshUpcomingBills();
     }
     if (Get.isRegistered<ClientOrderController>()) {

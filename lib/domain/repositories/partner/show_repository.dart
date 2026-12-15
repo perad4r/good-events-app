@@ -14,6 +14,8 @@ abstract class ShowRepository {
 
   Future<String?> getBillCode(int billId);
 
+  Future<bool> acceptOrder(int billId);
+
   Future<bool> markInJob(int billId, XFile image);
 
   Future<bool> completeBill(int billId, XFile image);

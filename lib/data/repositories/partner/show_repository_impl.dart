@@ -35,6 +35,11 @@ class ShowRepositoryImpl implements ShowRepository {
   }
 
   @override
+  Future<bool> acceptOrder(int billId) {
+    return _provider.acceptOrder(billId);
+  }
+
+  @override
   Future<bool> markInJob(int billId, XFile image) async {
     return _provider.markInJob(billId, image);
   }

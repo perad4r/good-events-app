@@ -4,6 +4,7 @@ import 'package:sukientotapp/features/components/widget/badge.dart';
 import 'package:sukientotapp/features/components/widget/show_detail.dart';
 
 import 'package:sukientotapp/features/common/message/controller.dart';
+import 'package:sukientotapp/features/partner/show/controller.dart';
 import 'package:sukientotapp/features/common/message/price_increase_history_screen.dart';
 
 import 'upload_arrived_photo.dart';
@@ -31,6 +32,7 @@ class Show extends StatelessWidget {
     this.requiresInvoice = false,
     this.reviewExists = false,
     this.isOverdue = false,
+    this.needsAcceptance = false,
   });
 
   final int billId;
@@ -51,6 +53,9 @@ class Show extends StatelessWidget {
   final bool requiresInvoice;
   final bool reviewExists;
   final bool isOverdue;
+
+  /// The client booked the partner but the partner has not confirmed yet.
+  final bool needsAcceptance;
 
   static const Map<String, Map<String, Color>> _statusColors = {
     'pending': {
@@ -416,6 +421,11 @@ class Show extends StatelessWidget {
                       if (isActionable) ...[
                         Row(
                           children: [
+                            if (needsAcceptance)
+                              Expanded(
+                                child: _buildAcceptButton(context, statusAccent),
+                              )
+                            else
                             Expanded(
                               child: GestureDetector(
                                 onTap: () {
@@ -689,6 +699,54 @@ class Show extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Replaces the check-in button while the partner has not yet confirmed that
+  /// they read the booking.
+  Widget _buildAcceptButton(BuildContext context, Color accent) {
+    final controller = Get.find<ShowController>();
+    return Obx(() {
+      final isAccepting = controller.acceptingBillId.value == billId;
+      final isBusy = controller.acceptingBillId.value != null;
+      return GestureDetector(
+        onTap: isBusy ? null : () => controller.acceptOrder(billId),
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            color: isBusy ? accent.withValues(alpha: 0.5) : accent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isAccepting)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              else
+                const Icon(FIcons.check, size: 14, color: Colors.white),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'accept_show'.tr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.typography.xs.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 
   void _openReviewBottomSheet(

@@ -53,6 +53,14 @@ class ShowProvider {
     return bill is Map ? bill['code']?.toString() : null;
   }
 
+  /// Marks that the partner has read and accepted the bill the client booked.
+  Future<bool> acceptOrder(int billId) async {
+    final response = await _apiService.dio.post(
+      AppUrl.partnerBillAcceptOrder(billId),
+    );
+    return response.statusCode == 200;
+  }
+
   Future<bool> markInJob(int billId, XFile image) async {
     final formData = FormData.fromMap({
       'arrival_photo': await MultipartFile.fromFile(

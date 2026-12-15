@@ -63,8 +63,9 @@ class HandleNotificationTap {
 
   void handleBillConfirmedCode(Map<String, dynamic> data) {
     logger.i('[HandleNotificationTap] Handling tap for bill confirmed');
+    // The client booked the partner, who now has to confirm the show.
     _openPartnerShowScreen(
-      showTabIndex: 1,
+      showTabIndex: ShowController.bookedTab,
       billId: int.tryParse(data['bill_id']?.toString() ?? ''),
     );
   }
@@ -216,17 +217,19 @@ class HandleNotificationTap {
       if (billId != null) {
         showController.focusBill(billId: billId);
       } else {
-        showController.refreshUpcomingBills();
+        showController.refreshTab(showTabIndex);
       }
     } else {
       logger.w(
-        '[HandleNotificationTap] ShowController not registered, cannot refresh upcoming bills',
+        '[HandleNotificationTap] ShowController not registered, cannot refresh bills',
       );
     }
   }
 
   static void openPartnerActiveBills() {
-    HandleNotificationTap()._openPartnerShowScreen(showTabIndex: 1);
+    HandleNotificationTap()._openPartnerShowScreen(
+      showTabIndex: ShowController.upcomingTab,
+    );
   }
 
   void _openClientOrdersScreen() {
