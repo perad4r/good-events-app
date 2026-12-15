@@ -419,6 +419,10 @@ class Show extends StatelessWidget {
                   child: Column(
                     children: [
                       if (isActionable) ...[
+                        if (needsAcceptance) ...[
+                          _buildAcceptNote(context, statusAccent),
+                          const SizedBox(height: 8),
+                        ],
                         Row(
                           children: [
                             if (needsAcceptance)
@@ -698,6 +702,28 @@ class Show extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  /// Tells the partner what accepting does, right above the accept button.
+  Widget _buildAcceptNote(BuildContext context, Color accent) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(FIcons.info, size: 14, color: accent),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'accept_show_note'.tr,
+            style: context.typography.xs.copyWith(
+              color: context.fTheme.colors.mutedForeground,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
