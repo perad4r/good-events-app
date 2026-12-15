@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sukientotapp/data/models/partner/show_bill_model.dart';
 
 void main() {
-  Map<String, dynamic> billJson({Object? isOverdue}) => <String, dynamic>{
+  Map<String, dynamic> billJson({Object? isOverdue, Object? isAccept}) =>
+      <String, dynamic>{
     'id': 1,
     'code': 'BILL-001',
     'category': 'MC',
@@ -16,6 +17,7 @@ void main() {
     'event': 'Wedding',
     'status': 'confirmed',
     'is_overdue': ?isOverdue,
+    'is_accept': ?isAccept,
   };
 
   test('parses is_overdue from partner bill response', () {
@@ -28,6 +30,22 @@ void main() {
     final bill = ShowBill.fromMap(billJson());
 
     expect(bill.isOverdue, isFalse);
+  });
+
+  test('parses is_accept from partner bill response', () {
+    expect(ShowBill.fromMap(billJson(isAccept: true)).isAccept, isTrue);
+    expect(ShowBill.fromMap(billJson(isAccept: false)).isAccept, isFalse);
+  });
+
+  test('treats a bill as accepted when the server omits is_accept', () {
+    expect(ShowBill.fromMap(billJson()).isAccept, isTrue);
+  });
+
+  test('preserves isAccept during local status transition', () {
+    final bill = ShowBill.fromMap(billJson(isAccept: false));
+
+    expect(bill.copyWith(status: 'in_job').isAccept, isFalse);
+    expect(bill.copyWith(isAccept: true).isAccept, isTrue);
   });
 
   test('preserves isOverdue during local status transition', () {

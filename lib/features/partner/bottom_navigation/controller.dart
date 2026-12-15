@@ -1,5 +1,6 @@
 import 'package:pusher_channels_flutter/pusher_channels_flutter.dart';
 import 'package:sukientotapp/core/utils/import/global.dart';
+import 'package:sukientotapp/features/partner/home/controller.dart';
 import 'package:sukientotapp/features/partner/show/controller.dart';
 import 'package:sukientotapp/features/partner/new_show/controller.dart';
 import 'package:sukientotapp/features/common/message/controller.dart';
@@ -73,6 +74,11 @@ class PartnerBottomNavigationController extends GetxController {
     isReverse.value = index < currentIndex.value;
     currentIndex.value = index;
 
+    // The home counts follow what the user did in the other tabs.
+    if (index == 0 && Get.isRegistered<PartnerHomeController>()) {
+      Get.find<PartnerHomeController>().refreshShowCounts();
+    }
+
     if (index == 1 && setTab != null) {
       if (Get.isRegistered<ShowController>()) {
         final showController = Get.find<ShowController>();
@@ -95,9 +101,13 @@ class PartnerBottomNavigationController extends GetxController {
     final args = Get.arguments;
     int? initialIndex;
     int? initialShowTabIndex;
+    int? showBillId;
     String? pendingRoute;
 
     if (args is Map) {
+      if (args['showBillId'] is int) {
+        showBillId = args['showBillId'] as int;
+      }
       if (args['initialIndex'] is int) {
         initialIndex = args['initialIndex'] as int;
       }
@@ -116,6 +126,15 @@ class PartnerBottomNavigationController extends GetxController {
       )?.toString();
 
       if (pendingIndex != null) {
+        showBillId = int.tryParse(
+          StorageService.readData(
+                key: LocalStorageKeys.pendingPartnerShowBillId,
+              )?.toString() ??
+              '',
+        );
+        StorageService.removeData(
+          key: LocalStorageKeys.pendingPartnerShowBillId,
+        );
         StorageService.removeData(key: LocalStorageKeys.pendingPartnerTabIndex);
         StorageService.removeData(
           key: LocalStorageKeys.pendingPartnerShowTabIndex,
@@ -141,10 +160,14 @@ class PartnerBottomNavigationController extends GetxController {
     if (initialIndex == 1 &&
         initialShowTabIndex != null &&
         initialShowTabIndex >= 0 &&
-        initialShowTabIndex <= 2) {
+        initialShowTabIndex < ShowController.tabCount) {
       Future.microtask(() {
         if (Get.isRegistered<ShowController>()) {
-          Get.find<ShowController>().switchTab(initialShowTabIndex!);
+          final showController = Get.find<ShowController>();
+          showController.switchTab(initialShowTabIndex!);
+          if (showBillId != null) {
+            showController.focusBill(billId: showBillId);
+          }
         }
       });
     }

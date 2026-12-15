@@ -7,7 +7,6 @@ import 'package:sukientotapp/data/models/location_model.dart';
 import 'package:sukientotapp/data/models/client/event_order_model.dart';
 import 'package:sukientotapp/data/models/accessory_model.dart';
 import 'package:image_picker/image_picker.dart';
-import 'widgets/booking_loading_dialog.dart';
 
 class ClientBookingController extends GetxController {
   final BookingProvider _bookingProvider;
@@ -451,8 +450,8 @@ class ClientBookingController extends GetxController {
       return;
     }
 
+    // The screen shows a blocking overlay while this is true.
     isSubmitting.value = true;
-    Get.dialog(const BookingLoadingDialog(), barrierDismissible: false);
 
     // Parse date from dd/MM/yyyy to yyyy-MM-dd
     String isoDate = '';
@@ -460,7 +459,6 @@ class ClientBookingController extends GetxController {
       final parsed = DateFormat('dd/MM/yyyy').parse(selectedEventDate.value);
       isoDate = DateFormat('yyyy-MM-dd').format(parsed);
     } catch (e) {
-      if (Get.isDialogOpen ?? false) Get.back();
       isSubmitting.value = false;
       Get.snackbar('error'.tr, 'invalid_date_format'.tr);
       return;
@@ -495,16 +493,20 @@ class ClientBookingController extends GetxController {
       bookingPhotos: bookingPhotos.toList(),
     );
 
-    if (Get.isDialogOpen ?? false) {
-      Get.back(); // Close loading dialog
-    }
-
     if (result['success'] == true) {
       Get.snackbar('success'.tr, 'booking_success'.tr);
 
-      final order = EventOrderModel.fromJson(result['bill']);
+      EventOrderModel? order;
+      try {
+        order = EventOrderModel.fromJson(result['bill']);
+      } catch (error) {
+        logger.e('[Booking] Could not read the created order: $error');
+      }
 
-      if (Get.isRegistered<ClientHomeController>() &&
+      if (order == null) {
+        // The order exists, so leave the form instead of offering to resend it.
+        Get.offAllNamed(Routes.clientHome, arguments: {'initialIndex': 1});
+      } else if (Get.isRegistered<ClientHomeController>() &&
           Get.isRegistered<ClientBottomNavigationController>()) {
         Get.find<ClientHomeController>().incrementPendingOrders();
         Get.find<ClientBottomNavigationController>().setIndex(1);
@@ -531,8 +533,14 @@ class ClientBookingController extends GetxController {
         );
       }
 
+    } else if (result['may_have_been_saved'] == true) {
+      Get.snackbar(
+        'error'.tr,
+        'booking_status_unknown'.tr,
+        duration: const Duration(seconds: 8),
+      );
     } else {
-      Get.snackbar('error'.tr, result['message'] ?? 'booking_failed'.tr);
+      Get.snackbar('error'.tr, '${result['message'] ?? 'booking_failed'}'.tr);
     }
 
     isSubmitting.value = false;

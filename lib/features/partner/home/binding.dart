@@ -3,6 +3,7 @@ import 'package:sukientotapp/features/partner/home/controller.dart'; // PartnerH
 import 'package:sukientotapp/data/providers/partner/dashboard_provider.dart';
 import 'package:sukientotapp/data/repositories/partner/dashboard_repository_impl.dart';
 import 'package:sukientotapp/domain/repositories/partner/dashboard_repository.dart';
+import 'package:sukientotapp/domain/repositories/partner/show_repository.dart';
 import 'package:sukientotapp/core/services/api_service.dart';
 
 class HomeBinding extends Bindings {
@@ -17,7 +18,10 @@ class HomeBinding extends Bindings {
       fenix: true,
     );
     Get.lazyPut<PartnerHomeController>(
-      () => PartnerHomeController(Get.find<DashboardRepository>()),
+      () => PartnerHomeController(
+        Get.find<DashboardRepository>(),
+        Get.find<ShowRepository>(),
+      ),
       fenix: true,
     );
   }

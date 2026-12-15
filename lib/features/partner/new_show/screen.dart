@@ -51,6 +51,8 @@ class NewShowScreen extends GetView<NewShowController> {
                             ({
                               required search,
                               required dateFilter,
+                              // The realtime list has no recent-activity filter.
+                              required updatedAt,
                               required sort,
                             }) => controller.applyFilter(
                               search: search,

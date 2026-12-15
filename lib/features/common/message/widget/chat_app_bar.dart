@@ -32,17 +32,22 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       titleSpacing: 12,
       title: Obx(() {
         final thread = controller.selectedThread.value;
-        if (thread == null) return const SizedBox.shrink();
+        final backButton = _HeaderActionButton(
+          tooltip: 'Quay lại',
+          onPressed: Get.back,
+          icon: FIcons.arrowLeft,
+          foregroundColor: colors.foreground,
+          backgroundColor: colors.secondary,
+        );
+        // The back button must survive a missing thread, or the screen is a
+        // dead end.
+        if (thread == null) {
+          return Row(children: [backButton]);
+        }
 
         return Row(
           children: [
-            _HeaderActionButton(
-              tooltip: 'Quay lại',
-              onPressed: Get.back,
-              icon: FIcons.arrowLeft,
-              foregroundColor: colors.foreground,
-              backgroundColor: colors.secondary,
-            ),
+            backButton,
             const SizedBox(width: 12),
             Expanded(
               child: Column(

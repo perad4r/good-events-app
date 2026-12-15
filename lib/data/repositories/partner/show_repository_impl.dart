@@ -14,6 +14,8 @@ class ShowRepositoryImpl implements ShowRepository {
     required String status,
     String? search,
     String dateFilter = 'all',
+    String updatedAt = 'all',
+    bool? isAccept,
     String sort = 'date_asc',
     int page = 1,
     int perPage = 5,
@@ -22,11 +24,23 @@ class ShowRepositoryImpl implements ShowRepository {
       status: status,
       search: search,
       dateFilter: dateFilter,
+      updatedAt: updatedAt,
+      isAccept: isAccept,
       sort: sort,
       page: page,
       perPage: perPage,
     );
     return ShowBillsResponse.fromMap(data);
+  }
+
+  @override
+  Future<String?> getBillCode(int billId) {
+    return _provider.getBillCode(billId);
+  }
+
+  @override
+  Future<bool> acceptOrder(int billId) {
+    return _provider.acceptOrder(billId);
   }
 
   @override

@@ -6,6 +6,7 @@ import 'package:sukientotapp/features/client/home/controller.dart';
 import 'package:sukientotapp/features/client/bottom_navigation/controller.dart';
 import 'package:sukientotapp/features/partner/bottom_navigation/controller.dart';
 import 'package:sukientotapp/features/partner/home/controller.dart';
+import 'package:sukientotapp/features/partner/show/controller.dart';
 import 'package:sukientotapp/features/common/message/controller.dart';
 import 'package:sukientotapp/features/common/message/widget/invitation_accept_dialog.dart';
 
@@ -162,9 +163,17 @@ class NotificationController extends GetxController {
   }
 
   Future<void> readPartnerNotification(NotificationModel notification) async {
-    // `TODO: Partner notification logic will be implemented here`
     Get.back();
     Get.find<PartnerBottomNavigationController>().setIndex(1);
+    final billCode = notification.billCode;
+    if ((billCode != null || notification.orderId != null) &&
+        Get.isRegistered<ShowController>()) {
+      // Not awaited: marking as read should not wait for the list to load.
+      Get.find<ShowController>().focusBill(
+        billId: notification.orderId,
+        billCode: billCode,
+      );
+    }
     if (!notification.unread) {
       return;
     }

@@ -1,6 +1,5 @@
 import 'package:sukientotapp/core/utils/import/global.dart';
 import 'package:sukientotapp/features/common/message/controller.dart';
-import 'package:sukientotapp/features/common/message/detail_screen.dart';
 import 'package:sukientotapp/features/common/message/price_increase_history_screen.dart';
 import '../controller/controller.dart';
 
@@ -77,36 +76,15 @@ class BottomActions extends GetView<ClientOrderDetailController> {
               Expanded(
                 child: ElevatedButton(
                   onPressed: controller.canChat
-                      ? () async {
+                      ? () {
                           if (!Get.isRegistered<MessageController>()) {
                             Get.snackbar('error'.tr, 'error'.tr);
                             return;
                           }
 
-                          final messageController = Get.find<MessageController>();
-                          var thread = messageController.filteredMessages.firstWhereOrNull(
-                            (t) => t.bill.id == controller.orderId,
+                          Get.find<MessageController>().openThreadByBill(
+                            controller.orderId,
                           );
-
-                          if (thread == null) {
-                            await messageController.refreshThreads();
-                            thread = messageController.filteredMessages.firstWhereOrNull(
-                              (t) => t.bill.id == controller.orderId,
-                            );
-                          }
-
-                          if (thread == null) {
-                            Get.snackbar('error'.tr, 'thread_not_found'.tr);
-                            return;
-                          }
-
-                          await messageController.openThread(thread);
-                          await Get.to<void>(
-                            () => MessageDetailScreen(
-                              controller: messageController,
-                            ),
-                          );
-                          messageController.closeThread();
                         }
                       : null,
                   style: ElevatedButton.styleFrom(
@@ -117,7 +95,22 @@ class BottomActions extends GetView<ClientOrderDetailController> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  child: Text('chat_now'.tr, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  child: Get.isRegistered<MessageController>()
+                      ? Obx(
+                          () =>
+                              Get.find<MessageController>().resolvingBillId.value ==
+                                  controller.orderId
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : _chatLabel(),
+                        )
+                      : _chatLabel(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -142,6 +135,11 @@ class BottomActions extends GetView<ClientOrderDetailController> {
       );
     });
   }
+
+  Widget _chatLabel() => Text(
+    'chat_now'.tr,
+    style: const TextStyle(fontWeight: FontWeight.bold),
+  );
 
   void _showReviewBottomSheet(BuildContext context) {
     // Reset state before showing

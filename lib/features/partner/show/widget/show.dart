@@ -4,6 +4,7 @@ import 'package:sukientotapp/features/components/widget/badge.dart';
 import 'package:sukientotapp/features/components/widget/show_detail.dart';
 
 import 'package:sukientotapp/features/common/message/controller.dart';
+import 'package:sukientotapp/features/partner/show/controller.dart';
 import 'package:sukientotapp/features/common/message/price_increase_history_screen.dart';
 
 import 'upload_arrived_photo.dart';
@@ -31,6 +32,7 @@ class Show extends StatelessWidget {
     this.requiresInvoice = false,
     this.reviewExists = false,
     this.isOverdue = false,
+    this.needsAcceptance = false,
   });
 
   final int billId;
@@ -51,6 +53,9 @@ class Show extends StatelessWidget {
   final bool requiresInvoice;
   final bool reviewExists;
   final bool isOverdue;
+
+  /// The client booked the partner but the partner has not confirmed yet.
+  final bool needsAcceptance;
 
   static const Map<String, Map<String, Color>> _statusColors = {
     'pending': {
@@ -414,8 +419,17 @@ class Show extends StatelessWidget {
                   child: Column(
                     children: [
                       if (isActionable) ...[
+                        if (needsAcceptance) ...[
+                          _buildAcceptNote(context, statusAccent),
+                          const SizedBox(height: 8),
+                        ],
                         Row(
                           children: [
+                            if (needsAcceptance)
+                              Expanded(
+                                child: _buildAcceptButton(context, statusAccent),
+                              )
+                            else
                             Expanded(
                               child: GestureDetector(
                                 onTap: () {
@@ -517,7 +531,7 @@ class Show extends StatelessWidget {
                               onTap: () => {
                                 Get.isRegistered<MessageController>()
                                     ? Get.find<MessageController>()
-                                          .openThreadFromMyShow(billId)
+                                          .openThreadByBill(billId)
                                     : Get.snackbar('error'.tr, 'error'.tr),
                               },
                               child: Container(
@@ -531,10 +545,24 @@ class Show extends StatelessWidget {
                                     color: context.fTheme.colors.border,
                                   ),
                                 ),
-                                child: Icon(
-                                  FIcons.messageCircleMore,
-                                  size: 16,
-                                  color: context.fTheme.colors.foreground,
+                                child: Obx(
+                                  () =>
+                                      Get.find<MessageController>()
+                                              .resolvingBillId
+                                              .value ==
+                                          billId
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(10),
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Icon(
+                                          FIcons.messageCircleMore,
+                                          size: 16,
+                                          color:
+                                              context.fTheme.colors.foreground,
+                                        ),
                                 ),
                               ),
                             ),
@@ -675,6 +703,76 @@ class Show extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Tells the partner what accepting does, right above the accept button.
+  Widget _buildAcceptNote(BuildContext context, Color accent) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(FIcons.info, size: 14, color: accent),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'accept_show_note'.tr,
+            style: context.typography.xs.copyWith(
+              color: context.fTheme.colors.mutedForeground,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Replaces the check-in button while the partner has not yet confirmed that
+  /// they read the booking.
+  Widget _buildAcceptButton(BuildContext context, Color accent) {
+    final controller = Get.find<ShowController>();
+    return Obx(() {
+      final isAccepting = controller.acceptingBillId.value == billId;
+      final isBusy = controller.acceptingBillId.value != null;
+      return GestureDetector(
+        onTap: isBusy ? null : () => controller.acceptOrder(billId),
+        child: Container(
+          height: 36,
+          decoration: BoxDecoration(
+            color: isBusy ? accent.withValues(alpha: 0.5) : accent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (isAccepting)
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              else
+                const Icon(FIcons.check, size: 14, color: Colors.white),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'accept_show'.tr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.typography.xs.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 
   void _openReviewBottomSheet(

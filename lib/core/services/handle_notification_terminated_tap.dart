@@ -1,5 +1,6 @@
 import 'package:sukientotapp/core/services/localstorage_service.dart';
 import 'package:sukientotapp/core/utils/logger.dart';
+import 'package:sukientotapp/features/partner/show/controller.dart';
 
 class HandleNotificationTerminatedTap {
   static void handleTap(Map<String, dynamic>? data) {
@@ -81,8 +82,15 @@ class HandleNotificationTerminatedTap {
     );
     StorageService.writeStringData(
       key: LocalStorageKeys.pendingPartnerShowTabIndex,
-      value: '1',
+      value: ShowController.bookedTab.toString(),
     );
+    final billId = data['bill_id']?.toString();
+    if (billId != null) {
+      StorageService.writeStringData(
+        key: LocalStorageKeys.pendingPartnerShowBillId,
+        value: billId,
+      );
+    }
     logger.i(
       '[HandleNotificationTerminatedTap] Saved pendingPartnerTabIndex=1, pendingPartnerShowTabIndex=1',
     );
@@ -95,7 +103,7 @@ class HandleNotificationTerminatedTap {
     );
     StorageService.writeStringData(
       key: LocalStorageKeys.pendingPartnerShowTabIndex,
-      value: '1',
+      value: ShowController.upcomingTab.toString(),
     );
   }
 

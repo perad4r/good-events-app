@@ -50,6 +50,9 @@ class AppUrl {
 
   // Partner my shows
   static String partnerBills(String status) => '/partner/bills/$status';
+  static String partnerBillDetail(int billId) => '/partner/bills/$billId';
+  static String partnerBillAcceptOrder(int billId) =>
+      '/partner/bills/$billId/accept-order';
   static const String partnerBillsHistory = '/partner/bills/history';
   static String partnerBillMarkInJob(int billId) =>
       '/partner/bills/$billId/mark-in-job';

@@ -17,6 +17,7 @@ abstract class Routes {
   static const myProfile = '/my-profile';
   static const editProfile = '/my-profile/edit';
   static const changePassword = '/change-password';
+  static const support = '/support';
 
   // Partner
   static const partnerHome = '/partner/home';

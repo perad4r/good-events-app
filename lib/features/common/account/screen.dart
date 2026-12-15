@@ -322,7 +322,7 @@ class _AccountScreenState extends State<AccountScreen> {
                               _MenuItem(
                                 'support'.tr,
                                 FIcons.circleQuestionMark,
-                                () {},
+                                () => Get.toNamed(Routes.support),
                               ),
                               _MenuItem(
                                 'report_problem'.tr,

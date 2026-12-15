@@ -48,13 +48,22 @@ class BookingProvider {
     }
   }
 
+  /// Whether the server may have created the order although the call failed.
+  bool _mayHaveBeenSaved(DioException error) => switch (error.type) {
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout ||
+    DioExceptionType.connectionError ||
+    DioExceptionType.unknown => true,
+    DioExceptionType.badResponse => (error.response?.statusCode ?? 0) >= 500,
+    _ => false,
+  };
+
   Future<Map<String, dynamic>> saveBookingInfo(
     Map<String, dynamic> payload, {
     List<XFile> bookingPhotos = const [],
   }) async {
     try {
       final Object requestData;
-      final Options? options;
 
       if (bookingPhotos.isNotEmpty) {
         // Build multipart fields explicitly. FormData.fromMap can encode
@@ -87,10 +96,8 @@ class BookingProvider {
         }
 
         requestData = formData;
-        options = Options(contentType: 'multipart/form-data');
       } else {
         requestData = payload;
-        options = null;
       }
 
       if (requestData is FormData) {
@@ -105,20 +112,32 @@ class BookingProvider {
       final response = await _dio.post(
         AppUrl.quickBookingSave,
         data: requestData,
-        options: options,
+        options: Options(
+          contentType: requestData is FormData ? 'multipart/form-data' : null,
+          // Saving can outlast the default timeout, especially with photos.
+          receiveTimeout: const Duration(seconds: 60),
+        ),
       );
-      return {'success': true, ...response.data};
+      final dynamic body = response.data;
+      if (body is! Map<String, dynamic>) {
+        return {'success': false, 'may_have_been_saved': true};
+      }
+      return {'success': true, ...body};
     } on DioException catch (e) {
-      if (e.response != null && e.response?.statusCode == 422) {
+      // A gateway error page is a String, not the usual JSON object.
+      final dynamic data = e.response?.data;
+      final Map<dynamic, dynamic>? body = data is Map ? data : null;
+      if (e.response?.statusCode == 422) {
         return {
           'success': false,
-          'message': e.response?.data['message'] ?? 'booking_failed',
-          'errors': e.response?.data['errors'] ?? {},
+          'message': body?['message'] ?? 'booking_failed',
+          'errors': body?['errors'] ?? {},
         };
       }
       return {
         'success': false,
-        'message': e.response?.data?['message'] ?? 'network_error',
+        'message': body?['message'] ?? 'network_error',
+        'may_have_been_saved': _mayHaveBeenSaved(e),
       };
     } catch (e) {
       return {'success': false, 'message': e.toString()};
