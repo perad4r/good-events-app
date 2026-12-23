@@ -4,6 +4,39 @@ enum CallStatus { ringing, active, ended, unknown }
 
 enum CallInviteStatus { pending, accepted, declined, unknown }
 
+/// Why the backend closed a call. `null` means the call has not ended (or the
+/// backend did not report a reason); [unknown] is any value this app version
+/// does not recognise and must be treated like "no special reason".
+enum CallEndReason {
+  callerCancelled,
+  callerDisconnected,
+  timeout,
+  declined,
+  completed,
+  answeredElsewhere,
+  unknown;
+
+  static CallEndReason? parse(Object? value) {
+    final raw = value?.toString().trim();
+    if (raw == null || raw.isEmpty) return null;
+    return switch (raw) {
+      'caller_cancelled' => CallEndReason.callerCancelled,
+      'caller_disconnected' => CallEndReason.callerDisconnected,
+      'timeout' => CallEndReason.timeout,
+      'declined' => CallEndReason.declined,
+      'completed' => CallEndReason.completed,
+      'answered_elsewhere' => CallEndReason.answeredElsewhere,
+      _ => CallEndReason.unknown,
+    };
+  }
+
+  /// The call stopped ringing before the invitee could answer it.
+  bool get isMissedForInvitee =>
+      this == CallEndReason.callerCancelled ||
+      this == CallEndReason.callerDisconnected ||
+      this == CallEndReason.timeout;
+}
+
 T _enumValue<T>(String? value, Map<String, T> values, T fallback) =>
     values[value] ?? fallback;
 
@@ -118,6 +151,7 @@ class CallModel {
     this.startedAt,
     this.endedAt,
     this.expiresAt,
+    this.endReason,
   });
 
   final String id;
@@ -129,7 +163,11 @@ class CallModel {
   final List<CallParticipant> participants;
   final DateTime? startedAt;
   final DateTime? endedAt;
+
+  /// While ringing this is the ring deadline; once answered it becomes the
+  /// maximum call lifetime.
   final DateTime? expiresAt;
+  final CallEndReason? endReason;
 
   factory CallModel.fromJson(Map<String, dynamic> json) {
     final initiator = json['initiator'];
@@ -159,6 +197,7 @@ class CallModel {
       startedAt: _dateValue(json['started_at']),
       endedAt: _dateValue(json['ended_at']),
       expiresAt: _dateValue(json['expires_at']),
+      endReason: CallEndReason.parse(json['end_reason']),
     );
   }
 }

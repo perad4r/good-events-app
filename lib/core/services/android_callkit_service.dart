@@ -9,7 +9,9 @@ import 'package:get/get.dart';
 import 'package:sukientotapp/core/services/api_service.dart';
 import 'package:sukientotapp/core/services/call_coordinator.dart';
 import 'package:sukientotapp/core/services/call_ringtone_service.dart';
+import 'package:sukientotapp/core/services/ended_call_registry.dart';
 import 'package:sukientotapp/core/utils/logger.dart';
+import 'package:sukientotapp/data/models/common/call_model.dart';
 import 'package:sukientotapp/domain/api_url.dart';
 
 class AndroidCallkitService {
@@ -49,6 +51,14 @@ class AndroidCallkitService {
     if (!_isAndroid) return;
     final callId = data['call_id']?.toString();
     if (callId == null || callId.isEmpty) return;
+    // The call may have been closed (call_ended arrived first, or this push was
+    // delayed while the phone was offline). Ringing for it would show a call
+    // nobody can answer.
+    if (await EndedCallRegistry.isEnded(callId) ||
+        EndedCallRegistry.isStaleIncoming(data)) {
+      logger.i('[AndroidCallkit] Skipped ringing for finished call $callId.');
+      return;
+    }
     final callerName = data['initiator_name']?.toString().trim();
     final params = CallKitParams(
       id: callId,
@@ -58,7 +68,9 @@ class AndroidCallkitService {
       appName: 'Sự kiện tốt',
       handle: data['thread_id']?.toString() ?? callId,
       type: 0,
-      duration: 60000,
+      // Ring only until the backend's ring deadline (45s) instead of a fixed
+      // minute, so the UI is not left ringing after the server gave up.
+      duration: EndedCallRegistry.ringDuration(data).inMilliseconds,
       extra: data,
       callingNotification: const NotificationParams(showNotification: false),
       android: const AndroidParams(
@@ -120,14 +132,24 @@ class AndroidCallkitService {
     if (!_isAndroid) return;
     _acceptedCallIds.remove(callId);
     await CallRingtoneService.stop();
-    try {
-      await _nativeCallChannel.invokeMethod<void>('stopOngoingCall');
-    } on PlatformException catch (error) {
-      logger.w(
-        '[AndroidCallkit] Unable to stop ongoing call service: ${error.code}',
-      );
-    } on MissingPluginException {
-      logger.w('[AndroidCallkit] Native ongoing call service is unavailable.');
+    // The ongoing-call foreground service belongs to the call the user is in.
+    // `call_ended` is also delivered for calls this user declined or never
+    // joined, and ending those must not tear down an unrelated live call.
+    final activeCallId = Get.isRegistered<CallCoordinator>()
+        ? Get.find<CallCoordinator>().activeCall.value?.id
+        : null;
+    if (activeCallId == null || activeCallId == callId) {
+      try {
+        await _nativeCallChannel.invokeMethod<void>('stopOngoingCall');
+      } on PlatformException catch (error) {
+        logger.w(
+          '[AndroidCallkit] Unable to stop ongoing call service: ${error.code}',
+        );
+      } on MissingPluginException {
+        logger.w(
+          '[AndroidCallkit] Native ongoing call service is unavailable.',
+        );
+      }
     }
     try {
       await FlutterCallkitIncoming.endCall(callId);
@@ -139,9 +161,13 @@ class AndroidCallkitService {
   static Future<void> handleCallEnded(Map<String, dynamic> data) async {
     final callId = data['call_id']?.toString();
     if (callId == null || callId.isEmpty) return;
+    await EndedCallRegistry.markEnded(callId);
     await endCall(callId);
     if (Get.isRegistered<CallCoordinator>()) {
-      await Get.find<CallCoordinator>().handleCallEndedSignal(callId);
+      await Get.find<CallCoordinator>().handleCallEndedSignal(
+        callId,
+        endReason: CallEndReason.parse(data['end_reason']),
+      );
     }
   }
 

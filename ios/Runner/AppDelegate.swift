@@ -16,6 +16,10 @@ import CallKit
   private var incomingCallPayloads: [UUID: [String: Any]] = [:]
   private var callUuidById: [String: UUID] = [:]
   private var acceptedCallUuid: UUID?
+  // call_id -> when `call_ended` was seen. Lets a late `incoming_call` for the
+  // same call be suppressed (pushes are not delivered in order).
+  private var endedCallIds: [String: Date] = [:]
+  private let endedCallRetention: TimeInterval = 10 * 60
   private var isFlutterReadyForVoipEvents = false
   private var pendingVoipEvents: [[String: Any]] = []
 
@@ -123,13 +127,30 @@ import CallKit
     }
     let eventType = data["type"] as? String
     let callId = stringValue(data["call_id"])
+    pruneEndedCallIds()
 
     if eventType == "call_ended" {
+      if let callId = callId { endedCallIds[callId] = Date() }
       emitVoipEvent(method: "voipCallEnded", payload: data)
-      if let callId = callId {
+      if let callId = callId, callUuidById[callId] != nil {
+        // A real CallKit call exists for this id: ending it satisfies the
+        // "every VoIP push must be reported" rule.
         endCall(callId: callId, reason: .remoteEnded)
+        completion()
+      } else {
+        // Nothing is ringing here (already answered/declined, other device, or
+        // the push arrived before the ring). iOS still requires a reported
+        // call for every VoIP push, otherwise it kills the app and eventually
+        // stops delivering VoIP pushes. Report one and end it immediately.
+        reportAndEndPlaceholderCall(data: data, completion: completion)
       }
-      completion()
+      return
+    }
+
+    // A late `incoming_call` for a call the backend already closed must not
+    // ring. It is still reported (and ended) to satisfy PushKit.
+    if let callId = callId, endedCallIds[callId] != nil {
+      reportAndEndPlaceholderCall(data: data, completion: completion)
       return
     }
 
@@ -138,12 +159,13 @@ import CallKit
     // which is required for reliable VoIP delivery on iOS.
     if UIApplication.shared.applicationState == .active {
       emitVoipEvent(method: "voipIncomingCall", payload: data)
-      completion()
+      reportAndEndPlaceholderCall(data: data, completion: completion)
       return
     }
 
     if let callId = callId, callUuidById[callId] != nil {
-      completion()
+      // Duplicate delivery of a call that is already ringing in CallKit.
+      reportAndEndPlaceholderCall(data: data, completion: completion)
       return
     }
     let callUuid = UUID()
@@ -207,6 +229,42 @@ import CallKit
       return
     }
     pushKitChannel?.invokeMethod(method, arguments: payload)
+  }
+
+  /// Satisfies PushKit's "report every VoIP push to CallKit" rule when no call
+  /// should actually ring: reports a throwaway incoming call and ends it at
+  /// once. The throwaway call is deliberately not tracked in `callUuidById` /
+  /// `incomingCallPayloads`, so it can never be answered or confused with a
+  /// real call.
+  private func reportAndEndPlaceholderCall(
+    data: [String: Any],
+    completion: @escaping () -> Void
+  ) {
+    guard let callProvider = callProvider else {
+      completion()
+      return
+    }
+    let placeholderUuid = UUID()
+    let callerName = data["initiator_name"] as? String ?? "Cuộc gọi"
+    let update = CXCallUpdate()
+    update.remoteHandle = CXHandle(type: .generic, value: callerName)
+    update.localizedCallerName = callerName
+    update.hasVideo = false
+    callProvider.reportNewIncomingCall(with: placeholderUuid, update: update) { error in
+      if error == nil {
+        callProvider.reportCall(
+          with: placeholderUuid,
+          endedAt: Date(),
+          reason: .remoteEnded
+        )
+      }
+      completion()
+    }
+  }
+
+  private func pruneEndedCallIds() {
+    let cutoff = Date().addingTimeInterval(-endedCallRetention)
+    endedCallIds = endedCallIds.filter { $0.value > cutoff }
   }
 
   private func endCall(callId: String, reason: CXCallEndedReason) {

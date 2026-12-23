@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sukientotapp/core/utils/logger.dart';
 import 'package:sukientotapp/core/services/call_ringtone_service.dart';
+import 'package:sukientotapp/core/services/ended_call_registry.dart';
 import 'package:sukientotapp/core/services/localstorage_service.dart';
 import 'package:sukientotapp/core/services/notification_service.dart';
 import 'package:sukientotapp/data/models/common/call_model.dart';
@@ -478,10 +479,16 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
               as int?;
       final shouldEndCurrent =
           currentCall.initiator?.id == currentUserId && remoteUids.isEmpty;
-      if (shouldEndCurrent) {
-        await _repository.end(currentCall.id);
-      } else {
-        await _repository.leave(currentCall.id);
+      try {
+        if (shouldEndCurrent) {
+          await _repository.end(currentCall.id);
+        } else {
+          await _repository.leave(currentCall.id);
+        }
+      } on CallApiException catch (error) {
+        // The current call may already be closed server-side; that must not
+        // block joining the new one.
+        if (!_isCallGone(error)) rethrow;
       }
       await disposeCall(notifyServer: false);
       _clearPersistedCall(currentCall.id);
@@ -565,7 +572,8 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
         await _repository.leave(callId);
       }
     } on CallApiException catch (error) {
-      errorMessage.value = error.message;
+      // The call being gone already (409/404/403) is the outcome we wanted.
+      if (!_isCallGone(error)) errorMessage.value = error.message;
     } finally {
       await disposeCall(notifyServer: false);
       _clearPersistedCall(callId);
@@ -610,7 +618,14 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
     _actionInProgress = true;
     try {
       await CallRingtoneService.stop();
-      await _repository.end(call.id);
+      try {
+        await _repository.end(call.id);
+      } on CallApiException catch (error) {
+        // 409/404: the backend already closed the call (ring timeout, the
+        // other side hung up...). The user's intent is satisfied; do not
+        // surface it as a connection failure.
+        if (!_isCallGone(error)) rethrow;
+      }
       await disposeCall(notifyServer: false);
       _clearPersistedCall(call.id);
       activeCall.value = null;
@@ -636,6 +651,9 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
     if (raw is! Map<String, dynamic>) return;
     final incoming = CallModel.fromJson(raw);
     final current = activeCall.value;
+    if (incoming.status == CallStatus.ended) {
+      unawaited(EndedCallRegistry.markEnded(incoming.id));
+    }
     if (current != null && current.id != incoming.id) {
       if (incoming.status == CallStatus.ended) {
         if (pendingSwitchCall.value?.id == incoming.id) {
@@ -652,17 +670,21 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
       final currentUserId =
           StorageService.readMapData(key: LocalStorageKeys.user, mapKey: 'id')
               as int?;
+      final isInitiator = incoming.initiator?.id == currentUserId;
       final wasDeclinedByAllInvitees =
-          incoming.initiator?.id == currentUserId &&
-          incoming.invitedUsers.isNotEmpty &&
-          incoming.invitedUsers.every(
-            (user) => user.status == CallInviteStatus.declined,
-          ) &&
-          !incoming.participants.any((user) => user.id != currentUserId);
+          isInitiator &&
+          (incoming.endReason == CallEndReason.declined ||
+              (incoming.invitedUsers.isNotEmpty &&
+                  incoming.invitedUsers.every(
+                    (user) => user.status == CallInviteStatus.declined,
+                  ) &&
+                  !incoming.participants.any((user) => user.id != currentUserId)));
 
-      endedStateMessage.value = wasDeclinedByAllInvitees
-          ? 'Cuộc gọi đã bị từ chối'
-          : 'Cuộc gọi đã kết thúc';
+      endedStateMessage.value = endedMessageFor(
+        reason: incoming.endReason,
+        isInitiator: isInitiator,
+        declinedByAllInvitees: wasDeclinedByAllInvitees,
+      );
       activeCall.value = incoming;
       await disposeCall(notifyServer: false);
       _clearPersistedCall(incoming.id);
@@ -682,6 +704,12 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
     final callId = data['call_id']?.toString();
     final threadId = int.tryParse(data['thread_id']?.toString() ?? '');
     if (threadId == null) return;
+    if (callId != null && await EndedCallRegistry.isEnded(callId)) {
+      // call_ended already arrived for this call; do not ring for it.
+      await NotificationService.cancelIncomingCall(callId);
+      await CallRingtoneService.stop();
+      return;
+    }
     await reconcile(threadId.toString());
     final isKnownCall = activeCall.value?.id == callId ||
         pendingSwitchCall.value?.id == callId;
@@ -691,10 +719,44 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> handleCallEndedSignal(String callId) async {
+  /// Message shown on the call screen once the call is over, based on the
+  /// backend's `end_reason` and whether this user placed the call.
+  static String endedMessageFor({
+    required CallEndReason? reason,
+    required bool isInitiator,
+    bool declinedByAllInvitees = false,
+  }) {
+    if (isInitiator) {
+      if (declinedByAllInvitees || reason == CallEndReason.declined) {
+        return 'Cuộc gọi đã bị từ chối';
+      }
+      if (reason == CallEndReason.timeout) return 'Không có người trả lời';
+      return 'Cuộc gọi đã kết thúc';
+    }
+    if (reason?.isMissedForInvitee == true) return 'Cuộc gọi nhỡ';
+    return 'Cuộc gọi đã kết thúc';
+  }
+
+  /// `call_ended` is also delivered for calls this user declined or never
+  /// joined, so [callId] may not be the call currently on screen.
+  Future<void> handleCallEndedSignal(
+    String callId, {
+    CallEndReason? endReason,
+  }) async {
+    unawaited(EndedCallRegistry.markEnded(callId));
     _clearPersistedCall(callId);
     if (pendingSwitchCall.value?.id == callId) {
       pendingSwitchCall.value = null;
+    }
+    final ending = activeCall.value;
+    if (ending?.id == callId) {
+      final currentUserId =
+          StorageService.readMapData(key: LocalStorageKeys.user, mapKey: 'id')
+              as int?;
+      endedStateMessage.value = endedMessageFor(
+        reason: endReason ?? ending?.endReason,
+        isInitiator: ending?.initiator?.id == currentUserId,
+      );
     }
     if (activeCall.value?.id == callId) {
       await disposeCall(notifyServer: false);
@@ -873,8 +935,21 @@ class CallCoordinator extends GetxService with WidgetsBindingObserver {
       logger.w(
         '[CallCoordinator] Agora token renewal failed: ${error.message}',
       );
+      // 409: the backend closed the call (e.g. every other participant left).
+      // Sync with the server so the stale channel is torn down.
+      if (error.statusCode == 409 || error.statusCode == 404) {
+        final threadId = activeCall.value?.id == callId
+            ? activeCall.value?.threadId.toString()
+            : null;
+        if (threadId != null) await reconcile(threadId);
+      }
     }
   }
+
+  bool _isCallGone(CallApiException error) =>
+      error.statusCode == 403 ||
+      error.statusCode == 404 ||
+      error.statusCode == 409;
 
   Future<void> disposeCall({required bool notifyServer}) async {
     _cancelLoneParticipantTimer();
