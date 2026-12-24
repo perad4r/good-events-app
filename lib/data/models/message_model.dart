@@ -1,4 +1,5 @@
 import 'package:sukientotapp/core/utils/import/global.dart';
+import 'package:sukientotapp/data/models/common/call_model.dart';
 
 String? _firstNonEmptyString(Iterable<Object?> values) {
   for (final value in values) {
@@ -101,12 +102,14 @@ class CallMessageSummary {
     required this.durationSeconds,
     this.startedAt,
     this.endedAt,
+    this.endReason,
   });
 
   final String id;
   final int durationSeconds;
   final DateTime? startedAt;
   final DateTime? endedAt;
+  final CallEndReason? endReason;
 
   String get formattedDuration => formatDuration(durationSeconds);
 
@@ -128,6 +131,7 @@ class CallMessageSummary {
         durationSeconds: _asInt(json['duration_seconds']) ?? 0,
         startedAt: DateTime.tryParse(json['started_at']?.toString() ?? ''),
         endedAt: DateTime.tryParse(json['ended_at']?.toString() ?? ''),
+        endReason: CallEndReason.parse(json['end_reason']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -135,6 +139,18 @@ class CallMessageSummary {
     'duration_seconds': durationSeconds,
     'started_at': startedAt?.toIso8601String(),
     'ended_at': endedAt?.toIso8601String(),
+    'end_reason': _endReasonWireValue(endReason),
+  };
+
+  static String? _endReasonWireValue(CallEndReason? reason) => switch (reason) {
+    null => null,
+    CallEndReason.callerCancelled => 'caller_cancelled',
+    CallEndReason.callerDisconnected => 'caller_disconnected',
+    CallEndReason.timeout => 'timeout',
+    CallEndReason.declined => 'declined',
+    CallEndReason.completed => 'completed',
+    CallEndReason.answeredElsewhere => 'answered_elsewhere',
+    CallEndReason.unknown => null,
   };
 
   static int? _asInt(dynamic value) {

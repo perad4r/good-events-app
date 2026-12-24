@@ -44,6 +44,59 @@ void main() {
     });
   });
 
+  group('CallEndReason', () {
+    test('parses every backend value', () {
+      expect(CallEndReason.parse('caller_cancelled'),
+          CallEndReason.callerCancelled);
+      expect(CallEndReason.parse('caller_disconnected'),
+          CallEndReason.callerDisconnected);
+      expect(CallEndReason.parse('timeout'), CallEndReason.timeout);
+      expect(CallEndReason.parse('declined'), CallEndReason.declined);
+      expect(CallEndReason.parse('completed'), CallEndReason.completed);
+      expect(CallEndReason.parse('answered_elsewhere'),
+          CallEndReason.answeredElsewhere);
+    });
+
+    test('null or empty means not ended, unknown values are tolerated', () {
+      expect(CallEndReason.parse(null), isNull);
+      expect(CallEndReason.parse(''), isNull);
+      expect(CallEndReason.parse('something_new'), CallEndReason.unknown);
+    });
+
+    test('only unanswered endings count as missed for the invitee', () {
+      expect(CallEndReason.callerCancelled.isMissedForInvitee, isTrue);
+      expect(CallEndReason.callerDisconnected.isMissedForInvitee, isTrue);
+      expect(CallEndReason.timeout.isMissedForInvitee, isTrue);
+      expect(CallEndReason.declined.isMissedForInvitee, isFalse);
+      expect(CallEndReason.completed.isMissedForInvitee, isFalse);
+      expect(CallEndReason.unknown.isMissedForInvitee, isFalse);
+    });
+
+    test('CallModel reads end_reason and ring deadline', () {
+      final model = CallModel.fromJson({
+        'id': '01K',
+        'thread_id': 1,
+        'type': 'audio',
+        'status': 'ended',
+        'end_reason': 'caller_disconnected',
+        'expires_at': '2026-12-22T15:00:45+07:00',
+      });
+      expect(model.endReason, CallEndReason.callerDisconnected);
+      expect(model.expiresAt, isNotNull);
+    });
+
+    test('CallModel has no end_reason while the call is live', () {
+      final model = CallModel.fromJson({
+        'id': '01K',
+        'thread_id': 1,
+        'type': 'audio',
+        'status': 'ringing',
+        'end_reason': null,
+      });
+      expect(model.endReason, isNull);
+    });
+  });
+
   test('CallSession preserves backend Agora UID and credentials', () {
     final session = CallSession.fromJson({
       'call': {

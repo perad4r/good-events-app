@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sukientotapp/data/models/common/call_model.dart';
 import 'package:sukientotapp/data/models/message_model.dart';
 
 void main() {
@@ -37,6 +38,23 @@ void main() {
       expect(message.previewText, '[Cuộc gọi]');
       expect(message.call?.id, '01K1ABCDEF1234567890ABCDEF');
       expect(message.call?.formattedDuration, '1 phút 5 giây');
+    });
+
+    test('reads end_reason from the call summary and tolerates its absence', () {
+      final withReason = CallMessageSummary.fromJson({
+        'id': '01K',
+        'duration_seconds': 0,
+        'end_reason': 'timeout',
+      });
+      expect(withReason.endReason, CallEndReason.timeout);
+      expect(withReason.toJson()['end_reason'], 'timeout');
+
+      final legacy = CallMessageSummary.fromJson({
+        'id': '01K',
+        'duration_seconds': 12,
+      });
+      expect(legacy.endReason, isNull);
+      expect(legacy.toJson()['end_reason'], isNull);
     });
 
     test('allows legacy call messages with null summary', () {
