@@ -17,9 +17,11 @@ import 'package:sukientotapp/core/services/api_service.dart';
 import 'package:sukientotapp/core/services/android_callkit_service.dart';
 import 'package:sukientotapp/core/services/call_coordinator.dart';
 import 'package:sukientotapp/core/services/call_ringtone_service.dart';
+import 'package:sukientotapp/core/services/ended_call_registry.dart';
 import 'package:sukientotapp/core/services/localstorage_service.dart';
 import 'package:sukientotapp/core/services/system_calendar_service.dart';
 import 'package:sukientotapp/core/utils/logger.dart';
+import 'package:sukientotapp/data/models/common/call_model.dart';
 import 'package:sukientotapp/domain/api_url.dart';
 import 'package:sukientotapp/firebase_options.dart';
 
@@ -120,6 +122,9 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   } else if (type == 'call_ended') {
     final callId = message.data['call_id']?.toString();
     if (callId != null && callId.isNotEmpty) {
+      // Remember it first so an `incoming_call` delivered after this (pushes
+      // are unordered) does not start ringing.
+      await EndedCallRegistry.markEnded(callId);
       await AndroidCallkitService.endCall(callId);
     }
   }
@@ -324,7 +329,10 @@ class NotificationService {
           final callId = data['call_id']?.toString();
           if (callId != null && Get.isRegistered<CallCoordinator>()) {
             unawaited(
-              Get.find<CallCoordinator>().handleCallEndedSignal(callId),
+              Get.find<CallCoordinator>().handleCallEndedSignal(
+                callId,
+                endReason: CallEndReason.parse(data['end_reason']),
+              ),
             );
           }
         } else {
@@ -367,6 +375,11 @@ class NotificationService {
   ) async {
     final callId = data['call_id']?.toString();
     if (callId == null || callId.isEmpty) return;
+    if (await EndedCallRegistry.isEnded(callId) ||
+        EndedCallRegistry.isStaleIncoming(data)) {
+      logger.i('[FCM] Ignored incoming call $callId: it already finished.');
+      return;
+    }
 
     if (Get.isRegistered<CallCoordinator>()) {
       final coordinator = Get.find<CallCoordinator>();
@@ -589,7 +602,10 @@ class NotificationService {
         final coordinator = Get.find<CallCoordinator>();
         final callId = data['call_id']?.toString();
         if (data['type']?.toString() == 'call_ended' && callId != null) {
-          await coordinator.handleCallEndedSignal(callId);
+          await coordinator.handleCallEndedSignal(
+            callId,
+            endReason: CallEndReason.parse(data['end_reason']),
+          );
           return;
         }
         await coordinator.handleIncomingNotification(data);

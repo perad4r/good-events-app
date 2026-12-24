@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:sukientotapp/core/utils/import/global.dart';
 import 'package:sukientotapp/core/utils/phone_number_censor.dart';
+import 'package:sukientotapp/data/models/common/call_model.dart';
 import 'package:sukientotapp/data/models/message_model.dart'; // Correct import
 import 'package:url_launcher/url_launcher.dart';
 import 'package:sukientotapp/features/common/message/controller.dart';
@@ -152,6 +153,37 @@ class _CallMessageCard extends StatelessWidget {
   final MessageModel message;
   final bool isFirst;
 
+  static String _callTitle(
+    CallMessageSummary? summary, {
+    required bool isOutgoing,
+  }) {
+    if (!isOutgoing && summary?.endReason?.isMissedForInvitee == true) {
+      return 'Cuộc gọi nhỡ';
+    }
+    return isOutgoing ? 'Cuộc gọi đi' : 'Cuộc gọi đến';
+  }
+
+  static String _callSubtitle(
+    CallMessageSummary? summary, {
+    required bool isOutgoing,
+  }) {
+    final reason = summary?.endReason;
+    if (reason == null || summary == null) {
+      return summary?.formattedDuration ?? '0 giây';
+    }
+    return switch (reason) {
+      CallEndReason.callerCancelled ||
+      CallEndReason.callerDisconnected =>
+        isOutgoing ? 'Đã huỷ' : 'Bạn chưa trả lời',
+      CallEndReason.timeout =>
+        isOutgoing ? 'Không có người trả lời' : 'Bạn chưa trả lời',
+      CallEndReason.declined => isOutgoing ? 'Bị từ chối' : 'Đã từ chối',
+      CallEndReason.completed ||
+      CallEndReason.answeredElsewhere ||
+      CallEndReason.unknown => summary.formattedDuration,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentUserId = StorageService.readMapData(
@@ -237,7 +269,7 @@ class _CallMessageCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              isOutgoing ? 'Cuộc gọi đi' : 'Cuộc gọi đến',
+                              _callTitle(summary, isOutgoing: isOutgoing),
                               style: const TextStyle(
                                 color: Color(0xFF111827),
                                 fontSize: 14,
@@ -246,7 +278,7 @@ class _CallMessageCard extends StatelessWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              summary?.formattedDuration ?? '0 giây',
+                              _callSubtitle(summary, isOutgoing: isOutgoing),
                               style: const TextStyle(
                                 color: Color(0xFF6B7280),
                                 fontSize: 12,

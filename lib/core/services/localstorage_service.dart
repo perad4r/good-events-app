@@ -124,6 +124,10 @@ class LocalStorageKeys {
   // Active audio call recovery marker. Agora credentials are never persisted.
   static const String activeCallRecovery = "active_call_recovery";
 
+  // Recently ended call ids (call_id -> epoch ms), used to drop late
+  // `incoming_call` pushes. See EndedCallRegistry.
+  static const String endedCallIds = "ended_call_ids";
+
   // App settings
   static const String locale = "locale";
   static const String settings = "settings";
